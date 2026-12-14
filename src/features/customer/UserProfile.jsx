@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useSelector } from "react-redux";
 import { User, MapPin, Plus, Map } from "lucide-react";
 import MainLayout from "../../layouts/MainLayout";
@@ -15,7 +15,10 @@ export default function UserProfile() {
   
   const [profileData, setProfileData] = useState(null);
   const [addresses, setAddresses] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(Boolean(user?.email));
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [profileForm, setProfileForm] = useState({ fullName: "", phoneNumber: "" });
 
   const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
   const [newAddress, setNewAddress] = useState({
@@ -28,43 +31,86 @@ export default function UserProfile() {
   const [mapPosition, setMapPosition] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (user?.email) {
-      fetchProfileData();
+  const loadProfile = useCallback(() => {
+    if (!user?.email) {
+      return Promise.resolve(null);
     }
+
+    return userService.ensureProfile({
+        email: user.email,
+        fullName: user.fullName || user.username,
+        avatarUrl: user.avatarUrl
+    });
   }, [user]);
 
-  const fetchProfileData = async () => {
-    setIsLoading(true);
+  const applyProfileData = (res) => {
+    if (res?.success) {
+      setProfileData(res.data);
+      setAddresses(res.data.addresses || []);
+    }
+  };
+
+  const fetchProfileData = useCallback(async () => {
     try {
-      const res = await userService.getProfile(user.email);
-      if (res.success) {
-        setProfileData(res.data);
-        setAddresses(res.data.addresses || []);
-      }
+      const res = await loadProfile();
+      applyProfileData(res);
     } catch (error) {
-      if (error.response?.status === 404) {
-        // Bọc try-catch con ở đây
-        try {
-           const createRes = await userService.createProfile({
-             email: user.email,
-             fullName: user.fullName || user.username,
-             avatarUrl: user.avatarUrl
-           });
-           if (createRes.success) {
-             setProfileData(createRes.data);
-             setAddresses([]);
-           }
-        } catch (createErr) {
-           Toast.error("Cannot load your profile.");
-        }
-      } else {
-         Toast.error("An error occurred while loading profile.");
-      }
+      console.error("Failed to load or initialize user profile:", error);
+      Toast.error("Cannot load your profile.");
     } finally {
       setIsLoading(false);
     }
+  }, [loadProfile]);
+
+  const handleUpdateProfile = async (e) => {
+    e.preventDefault();
+    setIsSavingProfile(true);
+
+    try {
+      const res = await userService.updateProfile(user.email, {
+        fullName: profileForm.fullName.trim(),
+        phoneNumber: profileForm.phoneNumber.trim() || null
+      });
+
+      if (res.success) {
+        setProfileData(res.data);
+        setIsEditingProfile(false);
+        Toast.success("Profile updated successfully!");
+      }
+    } catch (error) {
+      console.error("Failed to update profile:", error);
+      Toast.error(error.response?.data?.message || "Failed to update profile");
+    } finally {
+      setIsSavingProfile(false);
+    }
   };
+
+  useEffect(() => {
+    if (!user?.email) {
+      return;
+    }
+
+    let active = true;
+    loadProfile()
+      .then((res) => {
+        if (active) {
+          applyProfileData(res);
+        }
+      })
+      .catch((error) => {
+        console.error("Failed to load or initialize user profile:", error);
+        Toast.error("Cannot load your profile.");
+      })
+      .finally(() => {
+        if (active) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [loadProfile, user?.email]);
 
   const handleAddAddress = async (e) => {
     e.preventDefault();
@@ -79,7 +125,7 @@ export default function UserProfile() {
         latitude: mapPosition.lat,
         longitude: mapPosition.lng
       };
-      
+
       const res = await userService.addAddress(user.email, payload);
       if (res.success) {
         Toast.success("Address added successfully!");
@@ -88,6 +134,7 @@ export default function UserProfile() {
         fetchProfileData();
       }
     } catch (error) {
+      console.error("Failed to add address:", error);
       Toast.error("Failed to add address");
     } finally {
       setIsSubmitting(false);
@@ -122,23 +169,63 @@ export default function UserProfile() {
             {activeTab === "profile" && (
               <div className="space-y-6 animate-fade-in">
                 <h2 className="text-2xl font-bold text-gray-900 mb-6">Personal Information</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <InputField label="Email Address" value={profileData?.email || ""} disabled />
-                  <InputField label="Full Name" value={profileData?.fullName || ""} disabled />
-                  <InputField label="Phone Number" value={profileData?.phoneNumber || "Not updated"} disabled />
-                  <InputField label="Loyalty Points" value={profileData?.loyaltyPoints || 0} disabled />
-                </div>
-                <div className="pt-4 border-t border-gray-100">
-                  <Button variant="outline">Edit Profile</Button>
-                </div>
+                <form onSubmit={handleUpdateProfile}>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <InputField label="Email Address" value={profileData?.email || ""} disabled />
+                    <InputField
+                      label="Full Name"
+                      value={isEditingProfile ? profileForm.fullName : profileData?.fullName || ""}
+                      onChange={(e) => setProfileForm({ ...profileForm, fullName: e.target.value })}
+                      disabled={!isEditingProfile}
+                      required
+                    />
+                    <InputField
+                      label="Phone Number"
+                      type="tel"
+                      value={isEditingProfile ? profileForm.phoneNumber : profileData?.phoneNumber || "Not updated"}
+                      onChange={(e) => setProfileForm({ ...profileForm, phoneNumber: e.target.value })}
+                      disabled={!isEditingProfile}
+                    />
+                    <InputField label="Loyalty Points" value={profileData?.loyaltyPoints || 0} disabled />
+                  </div>
+                  <div className={`flex gap-3 pt-4 border-t border-gray-100 ${isEditingProfile ? "justify-between" : "justify-end"}`}>
+                    {isEditingProfile ? (
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => setIsEditingProfile(false)}
+                          disabled={isSavingProfile}
+                        >
+                          Cancel
+                        </Button>
+                        <Button type="submit" isLoading={isSavingProfile}>Save Changes</Button>
+                      </>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          setProfileForm({
+                            fullName: profileData?.fullName || "",
+                            phoneNumber: profileData?.phoneNumber || ""
+                          });
+                          setIsEditingProfile(true);
+                        }}
+                      >
+                        Edit Profile
+                      </Button>
+                    )}
+                  </div>
+                </form>
               </div>
             )}
 
             {activeTab === "addresses" && (
               <div className="animate-fade-in">
-                <div className="flex justify-between items-center mb-6">
-                  <h2 className="text-2xl font-bold text-gray-900">Saved Addresses</h2>
-                  <Button onClick={() => setIsAddressModalOpen(true)} className="!py-2 !px-4"><Plus className="w-4 h-4 mr-2"/> Add New</Button>
+                <div className="flex flex-col gap-4 mb-6 sm:flex-row sm:justify-between sm:items-center">
+                  <h2 className="text-xl font-bold text-gray-900 sm:text-2xl">Saved Addresses</h2>
+                  <Button onClick={() => setIsAddressModalOpen(true)} className="!py-2 !px-4 w-full whitespace-nowrap sm:w-auto"><Plus className="w-4 h-4 mr-2"/> Add New</Button>
                 </div>
 
                 {addresses.length === 0 ? (
@@ -149,16 +236,16 @@ export default function UserProfile() {
                 ) : (
                   <div className="grid gap-4">
                     {addresses.map(addr => (
-                      <div key={addr.id} className="border border-gray-200 rounded-xl p-4 flex justify-between items-start">
-                        <div>
-                          <div className="flex items-center gap-2 mb-1">
+                      <div key={addr.id} className="border border-gray-200 rounded-xl p-4 flex items-start gap-3 sm:justify-between">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-col items-start gap-1 mb-1 sm:flex-row sm:items-center sm:gap-2 sm:flex-wrap">
                             <span className="font-bold text-gray-900">{addr.receiverName}</span>
-                            <span className="text-gray-500">| {addr.receiverPhone}</span>
+                            <span className="text-gray-500">{addr.receiverPhone}</span>
                             {addr.isDefault && <span className="bg-primary-100 text-primary-700 text-xs px-2 py-0.5 rounded-full font-bold">Default</span>}
                           </div>
-                          <p className="text-gray-600 text-sm">{addr.streetAddress}</p>
+                          <p className="text-gray-600 text-sm break-words">{addr.streetAddress}</p>
                         </div>
-                        <Button variant="outline" className="!py-1 !px-3 text-sm">Edit</Button>
+                        <Button variant="outline" className="!py-1 !px-3 text-sm shrink-0">Edit</Button>
                       </div>
                     ))}
                   </div>

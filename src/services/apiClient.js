@@ -1,8 +1,10 @@
 import axios from 'axios';
 import toast from 'react-hot-toast';
 
+const baseURL = 'http://localhost:8099/api';
+
 const apiClient = axios.create({
-  baseURL: 'http://localhost:8080/api',
+  baseURL: baseURL,
   timeout: 60000,
   headers: {
     'Content-Type': 'application/json',

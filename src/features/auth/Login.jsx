@@ -6,6 +6,7 @@ import Button from "../../components/Button";
 import InputField from "../../components/InputField";
 import AuthLayout from "../../layouts/AuthLayout";
 import { authService } from "../../services/authService";
+import { userService } from "../../services/userService";
 import { Toast } from "../../utils/toast";
 
 import { setCredentials } from "../../store/slices/authSlice";
@@ -51,9 +52,28 @@ export default function Login() {
       if (res.success) {
         dispatch(setCredentials({ 
           user: res.data.user, 
-          token: res.data.token 
+          token: res.data.token,
+          refreshToken: res.data.refreshToken
         }));
-        Toast.success("Welcome back!");
+
+        let profileReady = true;
+        try {
+          const profileRes = await userService.ensureProfile({
+            email: res.data.user.email,
+            fullName: res.data.user.fullName || res.data.user.username,
+            avatarUrl: res.data.user.avatarUrl
+          });
+          profileReady = profileRes.success;
+        } catch (profileError) {
+          console.error("Google login succeeded, but profile initialization failed:", profileError);
+          profileReady = false;
+        }
+
+        if (profileReady) {
+          Toast.success("Welcome back!");
+        } else {
+          Toast.error("Signed in, but your profile could not be initialized. It will be retried on your profile page.");
+        }
         navigate("/");
       }
     } catch (error) {

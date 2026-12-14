@@ -7,6 +7,7 @@ export default function InputField({
   error,
   name,
   required = false,
+  disabled = false,
 }) {
   return (
     <div className="mb-4 w-full">
@@ -22,6 +23,7 @@ export default function InputField({
         name={name}
         value={value}
         onChange={onChange}
+        disabled={disabled}
         placeholder={placeholder}
         required={required}
         className={`w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-4 transition duration-200 ${
