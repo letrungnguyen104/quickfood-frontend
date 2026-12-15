@@ -15,6 +15,8 @@ import AdminLayout from '../layouts/AdminLayout';
 import AdminApproval from '../features/admin/AdminApproval';
 import Checkout from "../features/customer/Checkout";
 import UserProfile from "../features/customer/UserProfile";
+import ErrorPage from "../features/errors/ErrorPage";
+import RequireRole from "./RequireRole";
 
 export default function AppRoutes() {
   return (
@@ -31,13 +33,24 @@ export default function AppRoutes() {
         <Route path="/register-restaurant" element={<RegisterRestaurant />} />
         <Route path="/checkout" element={<Checkout />} />
         <Route path="/profile" element={<UserProfile />} />
+        <Route path="/401" element={<ErrorPage status={401} />} />
+        <Route path="/403" element={<ErrorPage status={403} />} />
+        <Route path="*" element={<ErrorPage status={404} />} />
 
-        <Route path="/vendor" element={<VendorLayout />}>
+        <Route path="/vendor" element={
+          <RequireRole roles={["ROLE_VENDOR", "ROLE_ADMIN"]}>
+            <VendorLayout />
+          </RequireRole>
+        }>
           <Route index element={<VendorDashboard />} />
           <Route path="menu" element={<VendorMenu />} />
         </Route>
 
-        <Route path="/admin" element={<AdminLayout />}>
+        <Route path="/admin" element={
+          <RequireRole roles={["ROLE_ADMIN"]}>
+            <AdminLayout />
+          </RequireRole>
+        }>
           <Route index element={<AdminApproval />} />
         </Route>
 

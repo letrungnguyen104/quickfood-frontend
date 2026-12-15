@@ -1,4 +1,6 @@
 import { useState } from "react";
+import FormErrors from "../../components/FormErrors";
+import useApiFormErrors from "../../hooks/useApiFormErrors";
 import { useNavigate, Link } from "react-router-dom";
 import Button from "../../components/Button";
 import InputField from "../../components/InputField";
@@ -8,13 +10,14 @@ import { Toast } from "../../utils/toast";
 import { ArrowLeft } from "lucide-react";
 
 export default function ForgotPassword() {
+  const formErrors = useApiFormErrors();
   const [email, setEmail] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
 
   const handleSendOtp = async (e) => {
     e.preventDefault();
-    if (!email) return Toast.error("Please enter your email");
+    formErrors.reset();
 
     try {
       setIsLoading(true);
@@ -24,6 +27,7 @@ export default function ForgotPassword() {
         navigate("/reset-password", { state: { email } });
       }
     } catch (error) {
+      formErrors.showError(error);
     } finally {
       setIsLoading(false);
     }
@@ -31,13 +35,18 @@ export default function ForgotPassword() {
 
   return (
     <AuthLayout title="Forgot Password" subtitle="Enter your email to receive a reset code.">
-      <form onSubmit={handleSendOtp}>
+      <form noValidate onSubmit={handleSendOtp}>
+        <FormErrors errors={formErrors.errors} inlineFields={["email"]} />
         <InputField 
           label="Email Address" 
           name="email" 
+          error={formErrors.forField("email")}
           type="email" 
           value={email} 
-          onChange={(e) => setEmail(e.target.value)} 
+          onChange={(e) => {
+            formErrors.clear("email");
+            setEmail(e.target.value);
+          }}
           placeholder="Enter your registered email" 
         />
         

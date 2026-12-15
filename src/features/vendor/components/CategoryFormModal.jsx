@@ -1,4 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import FormErrors from "../../../components/FormErrors";
+import useApiFormErrors from "../../../hooks/useApiFormErrors";
 import Modal from "../../../components/Modal";
 import InputField from "../../../components/InputField";
 import TextAreaField from "../../../components/TextAreaField";
@@ -6,32 +8,24 @@ import Button from "../../../components/Button";
 import { menuService } from "../../../services/menuService";
 import { Toast } from "../../../utils/toast";
 
-export default function CategoryFormModal({ isOpen, onClose, initialData, restaurantId, onSuccess }) {
-  const [formData, setFormData] = useState({ name: "", description: "" });
+export default function CategoryFormModal({ onClose, initialData, restaurantId, onSuccess }) {
+  const formErrors = useApiFormErrors();
+  const [formData, setFormData] = useState(() => ({
+    name: initialData?.name ?? "",
+    description: initialData?.description ?? "",
+  }));
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isEditMode = !!initialData;
 
-  useEffect(() => {
-    if (isOpen) {
-      if (initialData) {
-        setFormData({
-          name: initialData.name || "",
-          description: initialData.description || ""
-        });
-      } else {
-        setFormData({ name: "", description: "" });
-      }
-    }
-  }, [isOpen, initialData]);
-
   const handleChange = (e) => {
+    formErrors.clear(e.target.name);
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.name.trim()) return;
+    formErrors.reset();
 
     setIsSubmitting(true);
     try {
@@ -54,18 +48,20 @@ export default function CategoryFormModal({ isOpen, onClose, initialData, restau
       onSuccess();
       onClose();
     } catch (error) {
-      console.error(error);
+      formErrors.showError(error);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={isEditMode ? "Edit Category" : "Add New Category"} maxWidth="max-w-sm">
-      <form onSubmit={handleSubmit} className="space-y-4">
+    <Modal isOpen onClose={onClose} title={isEditMode ? "Edit Category" : "Add New Category"} maxWidth="max-w-sm">
+      <form noValidate onSubmit={handleSubmit} className="space-y-4">
+        <FormErrors errors={formErrors.errors} inlineFields={["name","description"]} />
         <InputField 
           label="Category Name" 
           name="name" 
+          error={formErrors.forField("name")}
           value={formData.name} 
           onChange={handleChange} 
           required 
@@ -75,6 +71,7 @@ export default function CategoryFormModal({ isOpen, onClose, initialData, restau
         <TextAreaField 
           label="Description (Optional)" 
           name="description" 
+          error={formErrors.forField("description")}
           value={formData.description} 
           onChange={handleChange} 
           placeholder="Briefly describe this category" 

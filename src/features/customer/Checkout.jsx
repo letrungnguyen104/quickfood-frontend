@@ -1,7 +1,9 @@
 import { useState, useEffect } from "react";
+import FormErrors from "../../components/FormErrors";
+import useApiFormErrors from "../../hooks/useApiFormErrors";
 import { Link, useNavigate } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
-import { ArrowLeft, MapPin, Phone, FileText, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, MapPin, FileText, CheckCircle2 } from "lucide-react";
 import MainLayout from "../../layouts/MainLayout";
 import InputField from "../../components/InputField";
 import TextAreaField from "../../components/TextAreaField";
@@ -10,7 +12,10 @@ import { Toast } from "../../utils/toast";
 import { clearCart } from "../../store/slices/cartSlice";
 import { orderService } from "../../services/orderService";
 
+const CHECKOUT_FIELDS = { address: "deliveryAddress", phone: "customerPhone" };
+
 export default function Checkout() {
+  const formErrors = useApiFormErrors();
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const cartItems = useSelector((state) => state.cart.items);
@@ -31,11 +36,13 @@ export default function Checkout() {
   }, [cartItems, navigate]);
 
   const handleChange = (e) => {
+    formErrors.clear(CHECKOUT_FIELDS[e.target.name] ?? e.target.name);
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
+    formErrors.reset();
     if (cartItems.length === 0) return;
 
     if (!user) {
@@ -65,8 +72,7 @@ export default function Checkout() {
         navigate("/");
       }
     } catch (error) {
-      console.error("Checkout error:", error);
-      Toast.error("Failed to place order. Please try again.");
+      formErrors.showError(error);
     } finally {
       setIsSubmitting(false);
     }
@@ -92,7 +98,8 @@ export default function Checkout() {
           <div className="flex flex-col lg:flex-row gap-8">
             
             <div className="flex-1">
-              <form id="checkout-form" onSubmit={handlePlaceOrder} className="bg-white p-6 md:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-6">
+              <form noValidate id="checkout-form" onSubmit={handlePlaceOrder} className="bg-white p-6 md:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-6">
+                <FormErrors errors={formErrors.errors} inlineFields={["deliveryAddress","customerPhone","notes"]} />
                 <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2 border-b border-gray-100 pb-4">
                   <MapPin className="w-5 h-5 text-primary-500" /> Delivery Details
                 </h2>
@@ -102,6 +109,7 @@ export default function Checkout() {
                     <InputField 
                       label="Delivery Address" 
                       name="address" 
+                      error={formErrors.forField("deliveryAddress")}
                       value={formData.address} 
                       onChange={handleChange} 
                       required 
@@ -113,6 +121,7 @@ export default function Checkout() {
                       label="Phone Number" 
                       type="tel"
                       name="phone" 
+                      error={formErrors.forField("customerPhone")}
                       value={formData.phone} 
                       onChange={handleChange} 
                       required 
@@ -128,6 +137,7 @@ export default function Checkout() {
                 <TextAreaField 
                   label="Order Notes (Optional)" 
                   name="notes" 
+                  error={formErrors.forField("notes")}
                   value={formData.notes} 
                   onChange={handleChange} 
                   placeholder="Any specific requests for the restaurant or driver?" 

@@ -21,6 +21,14 @@ const authSlice = createSlice({
       localStorage.setItem('quickfood_user', JSON.stringify(user));
       localStorage.setItem('accessToken', token);
       localStorage.setItem('refreshToken', refreshToken);
+      localStorage.setItem('quickfood_session', globalThis.crypto?.randomUUID?.() ?? String(Date.now()));
+    },
+    refreshCredentials: (state, action) => {
+      const { token, refreshToken } = action.payload;
+      state.token = token;
+      state.refreshToken = refreshToken;
+      localStorage.setItem('accessToken', token);
+      localStorage.setItem('refreshToken', refreshToken);
     },
     logout: (state) => {
       state.user = null;
@@ -31,9 +39,10 @@ const authSlice = createSlice({
       localStorage.removeItem('quickfood_user');
       localStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');
+      localStorage.removeItem('quickfood_session');
     },
   }
 });
 
-export const { setCredentials, logout } = authSlice.actions;
+export const { setCredentials, refreshCredentials, logout } = authSlice.actions;
 export default authSlice.reducer;
