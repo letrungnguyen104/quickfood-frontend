@@ -4,6 +4,9 @@ export const restaurantService = {
   getAllRestaurants: async () => {
     return await apiClient.get('/restaurants');
   },
+  getAllRestaurantsForAdmin: async () => {
+    return await apiClient.get('/restaurants/admin');
+  },
   getRestaurantById: async (id) => {
     return await apiClient.get(`/restaurants/${id}`);
   },

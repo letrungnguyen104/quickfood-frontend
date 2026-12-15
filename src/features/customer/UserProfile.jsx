@@ -9,7 +9,12 @@ import MapPicker from "../../components/MapPicker";
 import { userService } from "../../services/userService";
 import { Toast } from "../../utils/toast";
 
+import FormErrors from "../../components/FormErrors";
+import useApiFormErrors from "../../hooks/useApiFormErrors";
+
 export default function UserProfile() {
+  const profileErrors = useApiFormErrors();
+  const addressErrors = useApiFormErrors();
   const { user } = useSelector((state) => state.auth);
   const [activeTab, setActiveTab] = useState("profile");
   
@@ -54,8 +59,7 @@ export default function UserProfile() {
     try {
       const res = await loadProfile();
       applyProfileData(res);
-    } catch (error) {
-      console.error("Failed to load or initialize user profile:", error);
+    } catch {
       Toast.error("Cannot load your profile.");
     } finally {
       setIsLoading(false);
@@ -64,6 +68,7 @@ export default function UserProfile() {
 
   const handleUpdateProfile = async (e) => {
     e.preventDefault();
+    profileErrors.reset();
     setIsSavingProfile(true);
 
     try {
@@ -78,8 +83,7 @@ export default function UserProfile() {
         Toast.success("Profile updated successfully!");
       }
     } catch (error) {
-      console.error("Failed to update profile:", error);
-      Toast.error(error.response?.data?.message || "Failed to update profile");
+      profileErrors.showError(error);
     } finally {
       setIsSavingProfile(false);
     }
@@ -97,9 +101,8 @@ export default function UserProfile() {
           applyProfileData(res);
         }
       })
-      .catch((error) => {
-        console.error("Failed to load or initialize user profile:", error);
-        Toast.error("Cannot load your profile.");
+      .catch(() => {
+        if (active) Toast.error("Cannot load your profile.");
       })
       .finally(() => {
         if (active) {
@@ -114,6 +117,7 @@ export default function UserProfile() {
 
   const handleAddAddress = async (e) => {
     e.preventDefault();
+    addressErrors.reset();
     if (!mapPosition) {
       return Toast.error("Please select a location on the map");
     }
@@ -134,8 +138,7 @@ export default function UserProfile() {
         fetchProfileData();
       }
     } catch (error) {
-      console.error("Failed to add address:", error);
-      Toast.error("Failed to add address");
+      addressErrors.showError(error);
     } finally {
       setIsSubmitting(false);
     }
@@ -169,21 +172,32 @@ export default function UserProfile() {
             {activeTab === "profile" && (
               <div className="space-y-6 animate-fade-in">
                 <h2 className="text-2xl font-bold text-gray-900 mb-6">Personal Information</h2>
-                <form onSubmit={handleUpdateProfile}>
+                <form onSubmit={handleUpdateProfile} onInvalid={profileErrors.captureInvalid}>
+                  <FormErrors errors={profileErrors.errors} inlineFields={["fullName", "phoneNumber"]} />
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <InputField label="Email Address" value={profileData?.email || ""} disabled />
                     <InputField
                       label="Full Name"
+                      name="fullName"
+                      error={profileErrors.forField("fullName")}
                       value={isEditingProfile ? profileForm.fullName : profileData?.fullName || ""}
-                      onChange={(e) => setProfileForm({ ...profileForm, fullName: e.target.value })}
+                      onChange={(e) => {
+                        profileErrors.clear("fullName");
+                        setProfileForm({ ...profileForm, fullName: e.target.value });
+                      }}
                       disabled={!isEditingProfile}
                       required
                     />
                     <InputField
                       label="Phone Number"
+                      name="phoneNumber"
+                      error={profileErrors.forField("phoneNumber")}
                       type="tel"
                       value={isEditingProfile ? profileForm.phoneNumber : profileData?.phoneNumber || "Not updated"}
-                      onChange={(e) => setProfileForm({ ...profileForm, phoneNumber: e.target.value })}
+                      onChange={(e) => {
+                        profileErrors.clear("phoneNumber");
+                        setProfileForm({ ...profileForm, phoneNumber: e.target.value });
+                      }}
                       disabled={!isEditingProfile}
                     />
                     <InputField label="Loyalty Points" value={profileData?.loyaltyPoints || 0} disabled />
@@ -206,6 +220,7 @@ export default function UserProfile() {
                         type="button"
                         variant="outline"
                         onClick={() => {
+                          profileErrors.reset();
                           setProfileForm({
                             fullName: profileData?.fullName || "",
                             phoneNumber: profileData?.phoneNumber || ""
@@ -225,7 +240,10 @@ export default function UserProfile() {
               <div className="animate-fade-in">
                 <div className="flex flex-col gap-4 mb-6 sm:flex-row sm:justify-between sm:items-center">
                   <h2 className="text-xl font-bold text-gray-900 sm:text-2xl">Saved Addresses</h2>
-                  <Button onClick={() => setIsAddressModalOpen(true)} className="!py-2 !px-4 w-full whitespace-nowrap sm:w-auto"><Plus className="w-4 h-4 mr-2"/> Add New</Button>
+                  <Button onClick={() => {
+                    addressErrors.reset();
+                    setIsAddressModalOpen(true);
+                  }} className="!py-2 !px-4 w-full whitespace-nowrap sm:w-auto"><Plus className="w-4 h-4 mr-2"/> Add New</Button>
                 </div>
 
                 {addresses.length === 0 ? (
@@ -257,13 +275,26 @@ export default function UserProfile() {
       </div>
 
       <Modal isOpen={isAddressModalOpen} onClose={() => setIsAddressModalOpen(false)} title="Add New Address" maxWidth="max-w-2xl">
-        <form onSubmit={handleAddAddress} className="space-y-4">
+        <form onSubmit={handleAddAddress} onInvalid={addressErrors.captureInvalid} className="space-y-4">
+          <FormErrors errors={addressErrors.errors} inlineFields={["receiverName", "receiverPhone", "streetAddress"]} />
           <div className="grid grid-cols-2 gap-4">
-            <InputField label="Receiver Name" value={newAddress.receiverName} onChange={(e) => setNewAddress({...newAddress, receiverName: e.target.value})} required />
-            <InputField label="Phone Number" value={newAddress.receiverPhone} onChange={(e) => setNewAddress({...newAddress, receiverPhone: e.target.value})} required />
+            <InputField label="Receiver Name" name="receiverName" value={newAddress.receiverName} error={addressErrors.forField("receiverName")}
+              onChange={(e) => {
+                addressErrors.clear("receiverName");
+                setNewAddress({ ...newAddress, receiverName: e.target.value });
+              }} required />
+            <InputField label="Phone Number" name="receiverPhone" value={newAddress.receiverPhone} error={addressErrors.forField("receiverPhone")}
+              onChange={(e) => {
+                addressErrors.clear("receiverPhone");
+                setNewAddress({ ...newAddress, receiverPhone: e.target.value });
+              }} required />
           </div>
           
-          <InputField label="Street Address" value={newAddress.streetAddress} onChange={(e) => setNewAddress({...newAddress, streetAddress: e.target.value})} placeholder="House number, street name..." required />
+          <InputField label="Street Address" name="streetAddress" value={newAddress.streetAddress} error={addressErrors.forField("streetAddress")}
+            onChange={(e) => {
+              addressErrors.clear("streetAddress");
+              setNewAddress({ ...newAddress, streetAddress: e.target.value });
+            }} placeholder="House number, street name..." required />
           
           <div>
             <label className="block text-sm font-bold text-gray-700 mb-1 flex items-center gap-2">

@@ -1,104 +1,100 @@
-import axios from 'axios';
-import toast from 'react-hot-toast';
+import axios from "axios";
+import { normalizeApiError } from "./apiError.js";
+import { store } from "../store/index.js";
+import { logout, refreshCredentials } from "../store/slices/authSlice.js";
 
-const baseURL = 'http://localhost:8099/api';
-
-const apiClient = axios.create({
-  baseURL: baseURL,
+const baseURL = "http://localhost:8099/api";
+const options = {
+  baseURL,
   timeout: 60000,
-  headers: {
-    'Content-Type': 'application/json',
-  },
+  headers: { Accept: "application/json, application/problem+json" },
+};
+
+const apiClient = axios.create(options);
+const refreshClient = axios.create(options);
+const publicAuthRoutes = new Set([
+  "/auth/login", "/auth/register", "/auth/verify-otp", "/auth/resend-otp",
+  "/auth/google", "/auth/forgot-password", "/auth/reset-password", "/auth/refresh",
+]);
+
+function currentSession() {
+  return localStorage.getItem("quickfood_session") ?? localStorage.getItem("quickfood_user");
+}
+
+apiClient.interceptors.request.use((config) => {
+  const token = localStorage.getItem("accessToken");
+  if (config._retry && config._session !== currentSession()) {
+    throw new Error("The session has changed");
+  }
+  if (token && !publicAuthRoutes.has(config.url)) {
+    config._session = currentSession();
+    config.headers.set("Authorization", `Bearer ${token}`);
+  }
+  return config;
 });
 
-apiClient.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('accessToken');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
+let pendingRefresh;
 
-let isRefreshing = false;
-let failedQueue = [];
+function resetSession() {
+  store.dispatch(logout());
+  window.location.assign("/login");
+}
 
-const processQueue = (error, token = null) => {
-  failedQueue.forEach(prom => {
-    if (error) {
-      prom.reject(error);
-    } else {
-      prom.resolve(token);
+async function refreshSession(refreshToken) {
+  try {
+    const { data } = await refreshClient.post("/auth/refresh", { refreshToken });
+    if (!data?.success || !data.data?.token || !data.data?.refreshToken) {
+      throw new Error("Could not refresh your session");
     }
-  });
-  failedQueue = [];
-};
+    if (localStorage.getItem("refreshToken") !== refreshToken) {
+      throw new Error("The session has changed");
+    }
+    store.dispatch(refreshCredentials(data.data));
+  } catch (error) {
+    const failure = normalizeApiError(error);
+    if ((failure.status === 401 || failure.status === 403)
+      && localStorage.getItem("refreshToken") === refreshToken) {
+      resetSession();
+    }
+    throw failure;
+  }
+}
 
 apiClient.interceptors.response.use(
   (response) => response.data,
   async (error) => {
-    const originalRequest = error.config;
-    const message = error.response?.data?.message || 'Something went wrong!';
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      
-      if (isRefreshing) {
-        return new Promise(function(resolve, reject) {
-          failedQueue.push({ resolve, reject });
-        }).then(token => {
-          originalRequest.headers.Authorization = 'Bearer ' + token;
-          return apiClient(originalRequest);
-        }).catch(err => {
-          return Promise.reject(err);
-        });
-      }
-
-      originalRequest._retry = true;
-      isRefreshing = true;
-
-      const refreshToken = localStorage.getItem('refreshToken');
-      
-      if (!refreshToken) {
-        isRefreshing = false;
-        localStorage.removeItem('accessToken');
-        window.location.href = '/login';
-        return Promise.reject(error);
-      }
-
-      try {
-        const res = await axios.post(baseURL + '/auth/refresh', {
-          refreshToken: refreshToken
-        });
-        
-        const newToken = res.data.data.token;
-        const newRefreshToken = res.data.data.refreshToken;
-        
-        localStorage.setItem('accessToken', newToken);
-        localStorage.setItem('refreshToken', newRefreshToken);
-        
-        isRefreshing = false;
-        processQueue(null, newToken);
-        
-        originalRequest.headers.Authorization = `Bearer ${newToken}`;
-        return apiClient(originalRequest);
-
-      } catch (refreshError) {
-        isRefreshing = false;
-        processQueue(refreshError, null);
-        localStorage.removeItem('accessToken');
-        localStorage.removeItem('refreshToken');
-        window.location.href = '/login';
-        return Promise.reject(refreshError);
-      }
+    const failure = normalizeApiError(error);
+    const request = error.config;
+    if (failure.status !== 401 || failure.code !== "AUTH_006" || !request
+      || request._retry || publicAuthRoutes.has(request.url) || !request.headers?.get("Authorization")) {
+      throw failure;
+    }
+    if (request._session !== currentSession()) {
+      throw failure;
     }
 
-    if (error.response?.status !== 401) {
-      toast.error(message);
+    const refreshToken = localStorage.getItem("refreshToken");
+    if (!refreshToken) {
+      resetSession();
+      throw failure;
     }
 
-    return Promise.reject(error);
-  }
+    request._retry = true;
+    const currentToken = localStorage.getItem("accessToken");
+    if (request.headers.get("Authorization") === `Bearer ${currentToken}`) {
+      if (pendingRefresh?.token !== refreshToken) {
+        const refresh = { token: refreshToken };
+        refresh.promise = refreshSession(refreshToken).finally(() => {
+          if (pendingRefresh === refresh) {
+            pendingRefresh = undefined;
+          }
+        });
+        pendingRefresh = refresh;
+      }
+      await pendingRefresh.promise;
+    }
+    return apiClient(request);
+  },
 );
 
 export default apiClient;

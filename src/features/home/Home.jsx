@@ -6,6 +6,7 @@ import CategoryBadge from "../../components/CategoryBadge";
 import RestaurantCard from "../../components/RestaurantCard";
 import Button from "../../components/Button";
 import { restaurantService } from "../../services/restaurantService";
+import { Toast } from "../../utils/toast";
 
 const CATEGORIES = [
   { id: 'all', name: 'All', icon: Utensils },
@@ -27,7 +28,7 @@ export default function Home() {
           setRestaurants(response.data);
         }
       } catch (error) {
-        console.error("Failed to fetch restaurants:", error);
+        Toast.error(error.message);
       } finally {
         setIsLoading(false);
       }

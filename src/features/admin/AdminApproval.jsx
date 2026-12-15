@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { CheckCircle, XCircle, Store } from "lucide-react";
+import { CheckCircle, XCircle } from "lucide-react";
 import { restaurantService } from "../../services/restaurantService";
 import apiClient from "../../services/apiClient";
 import { Toast } from "../../utils/toast";
@@ -9,20 +9,19 @@ export default function AdminApproval() {
   const [pendingRestaurants, setPendingRestaurants] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const fetchPendingRestaurants = async () => {
-    setIsLoading(true);
-    try {
-      const response = await restaurantService.getAllRestaurants();
+  const fetchPendingRestaurants = () => restaurantService.getAllRestaurantsForAdmin()
+    .then((response) => {
       if (response.success) {
         const pending = response.data.filter(r => r.status === "PENDING");
         setPendingRestaurants(pending);
       }
-    } catch (error) {
-      console.error("Failed to fetch:", error);
-    } finally {
+    })
+    .catch((error) => {
+      Toast.error(error.message);
+    })
+    .finally(() => {
       setIsLoading(false);
-    }
-  };
+    });
 
   useEffect(() => {
     fetchPendingRestaurants();
@@ -30,19 +29,20 @@ export default function AdminApproval() {
 
   const handleApprove = async (restaurant) => {
     try {
+      if (restaurant.ownerEmail) {
+        await apiClient.put(`/auth/upgrade-vendor/${restaurant.ownerEmail}`);
+      }
+
       await restaurantService.updateRestaurant(restaurant.id, {
         ...restaurant,
         status: "ACTIVE"
       });
 
-      if (restaurant.ownerEmail) {
-        await apiClient.put(`/auth/upgrade-vendor/${restaurant.ownerEmail}`);
-      }
-
       Toast.success(`${restaurant.name} has been approved!`);
+      setIsLoading(true);
       fetchPendingRestaurants();
     } catch (error) {
-      console.error("Approval failed:", error);
+      Toast.error(error.message);
     }
   };
 

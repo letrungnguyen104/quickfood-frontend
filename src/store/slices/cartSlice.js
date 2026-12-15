@@ -1,5 +1,5 @@
 import { createSlice } from '@reduxjs/toolkit';
-import { Toast } from '../../utils/toast';
+import { Toast } from '../../utils/toast.js';
 
 const loadCartFromStorage = () => {
   const saved = localStorage.getItem('quickfood_cart');

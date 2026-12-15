@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import FormErrors from "../../components/FormErrors";
+import useApiFormErrors from "../../hooks/useApiFormErrors";
 import { useLocation, useNavigate } from "react-router-dom";
 import { authService } from "../../services/authService";
 import { Toast } from "../../utils/toast";
@@ -7,6 +9,7 @@ import Button from "../../components/Button";
 import OtpInput from "../../components/OtpInput";
 
 export default function VerifyOtp() {
+  const formErrors = useApiFormErrors();
   const location = useLocation();
   const navigate = useNavigate();
   const email = location.state?.email;
@@ -27,8 +30,8 @@ export default function VerifyOtp() {
 
   const handleVerify = async (e) => {
     e.preventDefault();
+    formErrors.reset();
     const otpCode = otp.join("");
-    if (otpCode.length < 6) return Toast.error("Please enter all 6 digits");
 
     try {
       setIsLoading(true);
@@ -38,6 +41,7 @@ export default function VerifyOtp() {
         navigate("/login");
       }
     } catch (error) {
+      formErrors.showError(error);
     } finally {
       setIsLoading(false);
     }
@@ -52,6 +56,7 @@ export default function VerifyOtp() {
         setTimer(60);
       }
     } catch (error) {
+      formErrors.showError(error);
     } finally {
       setIsResending(false);
     }
@@ -59,9 +64,13 @@ export default function VerifyOtp() {
 
   return (
     <AuthLayout title="Verify Your Email" subtitle={`We sent a 6-digit code to ${email}`}>
-      <form onSubmit={handleVerify} className="flex flex-col items-center">
+      <form noValidate onSubmit={handleVerify} className="flex flex-col items-center">
+        <FormErrors errors={formErrors.errors} />
         
-        <OtpInput length={6} otp={otp} setOtp={setOtp} />
+        <OtpInput length={6} otp={otp} setOtp={(value) => {
+          formErrors.clear("otp");
+          setOtp(value);
+        }} />
 
         <div className="w-full">
           <Button type="submit" variant="primary" isLoading={isLoading}>

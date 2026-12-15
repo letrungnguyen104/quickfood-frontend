@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import FormErrors from "../../components/FormErrors";
+import useApiFormErrors from "../../hooks/useApiFormErrors";
 import { useLocation, useNavigate } from "react-router-dom";
 import Button from "../../components/Button";
 import InputField from "../../components/InputField";
@@ -8,6 +10,7 @@ import { authService } from "../../services/authService";
 import { Toast } from "../../utils/toast";
 
 export default function ResetPassword() {
+  const formErrors = useApiFormErrors();
   const location = useLocation();
   const navigate = useNavigate();
   const email = location.state?.email;
@@ -22,10 +25,9 @@ export default function ResetPassword() {
 
   const handleResetPassword = async (e) => {
     e.preventDefault();
+    formErrors.reset();
     const otpCode = otp.join("");
     
-    if (otpCode.length < 6) return Toast.error("Please enter the full 6-digit OTP");
-    if (!newPassword || newPassword.length < 6) return Toast.error("Password must be at least 6 characters");
 
     try {
       setIsLoading(true);
@@ -35,6 +37,7 @@ export default function ResetPassword() {
         navigate("/login");
       }
     } catch (error) {
+      formErrors.showError(error);
     } finally {
       setIsLoading(false);
     }
@@ -42,15 +45,23 @@ export default function ResetPassword() {
 
   return (
     <AuthLayout title="Reset Password" subtitle={`Enter the code sent to ${email}`}>
-      <form onSubmit={handleResetPassword} className="flex flex-col items-center">
-        <OtpInput length={6} otp={otp} setOtp={setOtp} />
+      <form noValidate onSubmit={handleResetPassword} className="flex flex-col items-center">
+        <FormErrors errors={formErrors.errors} inlineFields={["newPassword"]} />
+        <OtpInput length={6} otp={otp} setOtp={(value) => {
+          formErrors.clear("otp");
+          setOtp(value);
+        }} />
 
         <InputField 
           label="New Password" 
           name="newPassword" 
+          error={formErrors.forField("newPassword")}
           type="password" 
           value={newPassword} 
-          onChange={(e) => setNewPassword(e.target.value)} 
+          onChange={(e) => {
+            formErrors.clear("newPassword");
+            setNewPassword(e.target.value);
+          }}
           placeholder="Enter new password" 
         />
         

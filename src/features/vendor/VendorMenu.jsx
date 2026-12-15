@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { useSelector } from "react-redux";
 import { Plus, Edit2, Image as ImageIcon, Trash2, Flame } from "lucide-react"; 
 import { restaurantService } from "../../services/restaurantService";
 import { menuService } from "../../services/menuService";
@@ -10,12 +11,11 @@ import CategoryFormModal from "./components/CategoryFormModal";
 import ConfirmDeleteModal from "../../components/ConfirmDeleteModal";
 
 export default function VendorMenu() {
+  const { user } = useSelector((state) => state.auth);
   const [restaurant, setRestaurant] = useState(null);
   const [categories, setCategories] = useState([]);
   const [activeCategoryId, setActiveCategoryId] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-
-  const [newCategoryName, setNewCategoryName] = useState("");
 
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
@@ -26,32 +26,31 @@ export default function VendorMenu() {
   const [deleteInfo, setDeleteInfo] = useState({ isOpen: false, type: "", id: null, name: "" });
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const currentVendorEmail = "socolla1004@gmail.com"; 
+  const currentVendorEmail = user?.email;
 
-  const fetchData = async () => {
-    setIsLoading(true);
-    try {
-      const resData = await restaurantService.getMyRestaurant(currentVendorEmail);
+  const fetchData = useCallback(() => restaurantService.getMyRestaurant(currentVendorEmail)
+    .then(async (resData) => {
       if (resData.success) {
         setRestaurant(resData.data);
         const menuData = await menuService.getMenuByRestaurant(resData.data.id);
         if (menuData.success) {
           setCategories(menuData.data);
-          if (menuData.data.length > 0 && !activeCategoryId) {
-            setActiveCategoryId(menuData.data[0].id);
-          }
+          setActiveCategoryId((currentId) =>
+            menuData.data.some((category) => category.id === currentId)
+              ? currentId : (menuData.data[0]?.id ?? null));
         }
       }
-    } catch (error) {
-      console.error("Failed to fetch vendor data:", error);
-    } finally {
+    })
+    .catch((error) => {
+      Toast.error(error.message);
+    })
+    .finally(() => {
       setIsLoading(false);
-    }
-  };
+    }), [currentVendorEmail]);
 
   useEffect(() => {
     fetchData();
-  }, []);
+  }, [fetchData]);
 
   const handleOpenAddItem = () => {
     setEditingItem(null);
@@ -87,29 +86,9 @@ export default function VendorMenu() {
       fetchData();
       setDeleteInfo({ isOpen: false, type: "", id: null, name: "" });
     } catch (error) {
-      console.error(error);
+      Toast.error(error.message);
     } finally {
       setIsDeleting(false);
-    }
-  };
-
-  const handleCreateCategory = async (e) => {
-    e.preventDefault();
-    if (!newCategoryName.trim()) return;
-
-    try {
-      const res = await menuService.createCategory({
-        restaurantId: restaurant.id,
-        name: newCategoryName,
-        sortOrder: categories.length
-      });
-      if (res.success) {
-        Toast.success("Category created successfully!!");
-        setNewCategoryName("");
-        fetchData();
-      }
-    } catch (error) {
-      console.error(error);
     }
   };
 
@@ -245,21 +224,19 @@ export default function VendorMenu() {
         )}
       </div>
 
-      <ItemFormModal 
-        isOpen={isItemModalOpen}
+      {isItemModalOpen && <ItemFormModal
         onClose={() => setIsItemModalOpen(false)}
         activeCategory={activeCategory}
         initialData={editingItem}
         onSuccess={fetchData}
-      />
+      />}
 
-      <CategoryFormModal
-        isOpen={isCategoryModalOpen}
+      {isCategoryModalOpen && <CategoryFormModal
         onClose={() => setIsCategoryModalOpen(false)}
         initialData={editingCategory}
         restaurantId={restaurant?.id}
         onSuccess={fetchData}
-      />
+      />}
 
       <ConfirmDeleteModal 
         isOpen={deleteInfo.isOpen}

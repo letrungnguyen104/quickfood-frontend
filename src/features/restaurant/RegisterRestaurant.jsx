@@ -1,4 +1,6 @@
 import { useState } from "react";
+import FormErrors from "../../components/FormErrors";
+import useApiFormErrors from "../../hooks/useApiFormErrors";
 import { useNavigate } from "react-router-dom";
 import { Store, Upload, MapPin, Phone, Clock, Mail } from "lucide-react";
 import MainLayout from "../../layouts/MainLayout";
@@ -11,6 +13,7 @@ import TextAreaField from "../../components/TextAreaField";
 import TimePickerField from "../../components/TimePickerField";
 
 export default function RegisterRestaurant() {
+  const formErrors = useApiFormErrors();
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(false);
   const [imageFile, setImageFile] = useState(null);
@@ -27,6 +30,7 @@ export default function RegisterRestaurant() {
   });
 
   const handleChange = (e) => {
+    formErrors.clear(e.target.name);
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
@@ -40,6 +44,7 @@ export default function RegisterRestaurant() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    formErrors.reset();
     setIsLoading(true);
 
     try {
@@ -66,7 +71,7 @@ export default function RegisterRestaurant() {
         navigate("/");
       }
     } catch (error) {
-      console.error("Registration failed:", error);
+      formErrors.showError(error);
     } finally {
       setIsLoading(false);
     }
@@ -81,7 +86,9 @@ export default function RegisterRestaurant() {
           <p className="text-gray-500 mt-2">Register your restaurant and reach thousands of new customers.</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 space-y-6">
+        <form onSubmit={handleSubmit} onInvalid={formErrors.captureInvalid}
+          className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 space-y-6">
+          <FormErrors errors={formErrors.errors} inlineFields={["name","ownerEmail","contactPhone","address","openTime","closeTime","description"]} />
           <div className="flex flex-col items-center justify-center w-full">
             <label className="flex flex-col items-center justify-center w-full h-48 border-2 border-gray-300 border-dashed rounded-xl cursor-pointer bg-gray-50 hover:bg-gray-100 transition-colors relative overflow-hidden">
               {imagePreview ? (
@@ -101,6 +108,7 @@ export default function RegisterRestaurant() {
             <InputField 
               label="Restaurant Name" 
               name="name" 
+              error={formErrors.forField("name")}
               value={formData.name} 
               onChange={handleChange} 
               required 
@@ -110,6 +118,7 @@ export default function RegisterRestaurant() {
               label="Business Email"
               type="email"
               name="ownerEmail" 
+              error={formErrors.forField("ownerEmail")}
               value={formData.ownerEmail} 
               onChange={handleChange} 
               required 
@@ -122,6 +131,7 @@ export default function RegisterRestaurant() {
             <InputField 
               label="Contact Phone" 
               name="contactPhone" 
+              error={formErrors.forField("contactPhone")}
               value={formData.contactPhone} 
               onChange={handleChange} 
               required 
@@ -131,6 +141,7 @@ export default function RegisterRestaurant() {
             <InputField 
               label="Full Address" 
               name="address" 
+              error={formErrors.forField("address")}
               value={formData.address} 
               onChange={handleChange} 
               required 
@@ -143,6 +154,7 @@ export default function RegisterRestaurant() {
             <TimePickerField 
               label="Opening Time" 
               name="openTime" 
+              error={formErrors.forField("openTime")}
               value={formData.openTime} 
               onChange={handleChange} 
               required 
@@ -151,6 +163,7 @@ export default function RegisterRestaurant() {
             <TimePickerField 
               label="Closing Time" 
               name="closeTime" 
+              error={formErrors.forField("closeTime")}
               value={formData.closeTime} 
               onChange={handleChange} 
               required 
@@ -161,6 +174,7 @@ export default function RegisterRestaurant() {
           <TextAreaField
             label="Description"
             name="description"
+            error={formErrors.forField("description")}
             value={formData.description}
             onChange={handleChange}
             placeholder="Tell customers about your food and restaurant..."

@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import FormErrors from "../../components/FormErrors";
+import useApiFormErrors from "../../hooks/useApiFormErrors";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { GoogleLogin } from "@react-oauth/google";
 import Button from "../../components/Button";
@@ -12,18 +14,28 @@ import { Toast } from "../../utils/toast";
 import { setCredentials } from "../../store/slices/authSlice";
 
 export default function Login() {
+  const formErrors = useApiFormErrors();
   const [formData, setFormData] = useState({ identifier: "", password: "" });
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const dispatch = useDispatch();
 
-  const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
+  const navigateAfterLogin = () => {
+    const from = location.state?.from;
+    navigate(from?.pathname
+      ? { pathname: from.pathname, search: from.search, hash: from.hash }
+      : "/", { replace: true });
+  };
+
+  const handleChange = (e) => {
+    formErrors.clear(e.target.name);
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+  };
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    if (!formData.identifier || !formData.password) {
-      return Toast.error("Please fill in all fields");
-    }
+    formErrors.reset();
 
     try {
       setIsLoading(true);
@@ -36,10 +48,10 @@ export default function Login() {
         }));
 
         Toast.success("Login successful!");
-        navigate("/");
+        navigateAfterLogin();
       }
     } catch (error) {
-      console.error(error);
+      formErrors.showError(error);
     } finally {
       setIsLoading(false);
     }
@@ -64,8 +76,7 @@ export default function Login() {
             avatarUrl: res.data.user.avatarUrl
           });
           profileReady = profileRes.success;
-        } catch (profileError) {
-          console.error("Google login succeeded, but profile initialization failed:", profileError);
+        } catch {
           profileReady = false;
         }
 
@@ -74,10 +85,10 @@ export default function Login() {
         } else {
           Toast.error("Signed in, but your profile could not be initialized. It will be retried on your profile page.");
         }
-        navigate("/");
+        navigateAfterLogin();
       }
     } catch (error) {
-      console.error("Google Login Error:", error);
+      formErrors.showError(error);
     } finally {
       setIsLoading(false);
     }
@@ -85,9 +96,10 @@ export default function Login() {
 
   return (
     <AuthLayout title="Welcome Back!" subtitle="Enter your details to access your account.">
-      <form onSubmit={handleLogin}>
-        <InputField label="Email or Username" name="identifier" value={formData.identifier} onChange={handleChange} placeholder="Enter your email or username" />
-        <InputField label="Password" name="password" type="password" value={formData.password} onChange={handleChange} placeholder="Enter your password" />
+      <form noValidate onSubmit={handleLogin}>
+        <FormErrors errors={formErrors.errors} inlineFields={["identifier","password"]} />
+        <InputField label="Email or Username" name="identifier" error={formErrors.forField("identifier")} value={formData.identifier} onChange={handleChange} placeholder="Enter your email or username" />
+        <InputField label="Password" name="password" error={formErrors.forField("password")} type="password" value={formData.password} onChange={handleChange} placeholder="Enter your password" />
         
         <div className="flex justify-end mt-1 mb-5">
           <Link to="/forgot-password" className="text-sm text-primary-600 font-semibold hover:underline">

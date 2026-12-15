@@ -29,7 +29,7 @@ export default function RestaurantDetail() {
         if (menuRes.success) setCategories(menuRes.data);
         
       } catch (error) {
-        console.error("Failed to fetch details:", error);
+        Toast.error(error.message);
       } finally {
         setIsLoading(false);
       }
